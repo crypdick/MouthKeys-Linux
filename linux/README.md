@@ -105,7 +105,10 @@ or denied portals do not pretend to work. Return to desktop-owned bindings with 
 The first recording command starts a private daemon and, when enabled and available, its system
 tray. **Quit MouthKeys** in the tray stops both; if either process exits after the tray is ready,
 the other stops too. Headless sessions and desktops without a tray can still run dictation.
-`mouthkeys warmup` loads the selected model. Closing Settings leaves recording available.
+`mouthkeys warmup` loads the selected model. Press Esc in the MouthKeys window to cancel the
+current dictation and close the window. Closing normally does not cancel dictation. Both leave
+the tray and shortcut service running. When another app has focus, use the desktop cancel shortcut:
+the passive recording panel does not receive Esc.
 `launch_at_startup=on` creates a user autostart entry; `show_window_at_login` also opens Settings.
 `mouthkeys install-desktop --sync-autostart` applies the saved setting without editing config.
 Changing the session type or service environment requires a manual restart.
@@ -804,6 +807,8 @@ configuration before marking a setup verified:
   selection; modify selection/text before completion and confirm review/copy fallback.
 - Queue and cancel: record twice while inference runs; verify FIFO delivery, responsive status,
   queued × cancellation, stale preview suppression, and no late output after cancel/new recording.
+  With the MouthKeys window focused, press Esc during capture and again during transcription;
+  verify the window closes, neither take is delivered, and the desktop shortcut still works.
 - Clipboard restoration: text/image/file MIME formats, slow consumers, rich formats, and user copy
   during delivery. Confirm user-copy wins and observe whether your clipboard manager honors hints.
 - X11, Sway, Hyprland, GNOME/KDE Wayland: validate the actual AT-SPI/window backend and virtual-key

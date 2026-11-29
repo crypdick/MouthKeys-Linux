@@ -3,14 +3,19 @@
 import stat
 from importlib.metadata import version
 from pathlib import Path
+from threading import Event
 from unittest.mock import Mock
 
 import pytest
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import QPushButton
 
-from mouthkeys import desktop_entry, gui, hotkeys, shortcut_capture
+from mouthkeys import desktop_entry, gui, hotkeys, qt_control, shortcut_capture
 from mouthkeys.config import Config, state_dir
+
+from .pipeline_support import finish, make_controller
+from .test_settings_pages import wait_for
 
 
 @pytest.fixture
@@ -173,3 +178,109 @@ def test_closing_settings_does_not_abandon_an_open_backup_review(window):
     window.backup_page.open_reviews = 0
     window.closeEvent(event)
     assert event.isAccepted()
+
+
+def _escape_shortcut(window):
+    return next(
+        shortcut
+        for shortcut in window.findChildren(QShortcut)
+        if shortcut.key() == QKeySequence(Qt.Key.Key_Escape)
+    )
+
+
+@pytest.mark.parametrize("phase", ["idle", "recording", "transcribing", "starting"])
+def test_escape_cancels_dictation_before_closing_settings(monkeypatch, phase):
+    controller = make_controller()
+    start_waiting = Event()
+    release_start = Event()
+    cancelled = Event()
+    cancel_requests = []
+
+    def request(action, **data):
+        if action == "toggle":
+            start_waiting.set()
+            assert release_start.wait(2)
+        result = controller.command(action, **data)
+        if action == "cancel":
+            cancel_requests.append(data)
+            cancelled.set()
+        return result
+
+    monkeypatch.setattr(qt_control, "request", request)
+    window = gui.Window()
+    window.timer.stop()
+    close = Mock(wraps=window.close)
+    monkeypatch.setattr(window, "close", close)
+    escape = _escape_shortcut(window)
+    try:
+        wait_for(lambda: not window.busy)
+        if phase in ("recording", "transcribing"):
+            controller.command("start")
+        if phase == "transcribing":
+            controller.transcriber.release.clear()
+            controller.command("stop")
+            assert controller.transcriber.entered.wait(2)
+        if phase == "starting":
+            window.toggle.click()
+            assert start_waiting.wait(2)
+
+        # Dispatch Qt's shortcut signal without injecting a key or focusing a window.
+        escape.activated.emit()
+        escape.activated.emit()
+        assert cancelled.wait(2)
+        window.poll()
+        if phase == "starting":
+            close.assert_not_called()
+        release_start.set()
+        wait_for(lambda: not window.jobs)
+        window.poll()
+        close.assert_called_once_with()
+        assert not window.isVisible()
+        if phase != "idle":
+            controller.transcriber.release.set()
+            finish(controller)
+            assert controller.history.rows()[0]["status"] == "cancelled"
+        expected = [{}, {"id": controller.status()["id"]}] if phase == "starting" else [{}]
+        assert cancel_requests == expected
+        assert not controller.delivery.calls
+    finally:
+        release_start.set()
+        controller.transcriber.release.set()
+
+
+@pytest.mark.parametrize("ack", [{"phase": "stopping", "id": "previous"}, {"phase": "recording"}])
+def test_escape_only_retries_cancel_for_an_acknowledged_start(monkeypatch, ack):
+    send_cancel = Event()
+    calls = []
+
+    def request(action, **data):
+        if action == "status":
+            return {"phase": "idle", "message": "Ready", "version": version("mouthkeys-linux")}
+        if action == "history":
+            return []
+        if action == "toggle":
+            assert send_cancel.wait(2)
+            return ack
+        assert action == "cancel"
+        calls.append(data)
+        send_cancel.set()
+        return {}
+
+    monkeypatch.setattr(qt_control, "request", request)
+    window = gui.Window()
+    window.timer.stop()
+    window.toggle.click()
+    _escape_shortcut(window).activated.emit()
+    wait_for(lambda: not window.jobs)
+    assert calls == [{}]
+
+
+def test_escape_keeps_settings_open_when_the_service_cannot_cancel(window, monkeypatch):
+    close = Mock()
+    monkeypatch.setattr(window, "close", close)
+    _escape_shortcut(window).activated.emit()
+    assert window.send.call_args.args == ("cancel",)
+    _reply(window, {"error": "Delivery already started"})
+    close.assert_not_called()
+    window.poll()
+    assert window.send.call_args.args == ("status",)

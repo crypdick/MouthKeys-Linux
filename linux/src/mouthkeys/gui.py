@@ -6,14 +6,13 @@ from sys import float_info
 from typing import cast
 
 from PySide6.QtCore import Qt, QThread, QTimer
-from PySide6.QtGui import QCloseEvent, QDragEnterEvent, QDropEvent, QIcon, QPixmap
+from PySide6.QtGui import QCloseEvent, QDragEnterEvent, QDropEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QFormLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
     QPushButton,
     QScrollArea,
     QStackedWidget,
@@ -42,6 +41,7 @@ from .qt_control import Request, Response, ResponseHandler, Task
 from .regional_ui import RegionalFillerBanner
 from .settings_fields import field_value
 from .settings_form import SettingsForm
+from .settings_navigation import settings_navigation
 from .stats_view import StatsPage
 from .window_theme import window_stylesheet
 
@@ -64,11 +64,13 @@ class Window(QWidget):
         self.setMinimumSize(820, 560)
         self.jobs: set[QThread] = set()
         self.polling = False
+        self._escape_closing = False
         self.loaded_model: dict[str, object] | None = None
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
-        root.addWidget(self._make_navigation(icon_path))
+        sidebar, self.nav = settings_navigation(icon_path)
+        root.addWidget(sidebar)
         content = QWidget()
         layout = QVBoxLayout(content)
         layout.setContentsMargins(28, 26, 28, 24)
@@ -93,6 +95,9 @@ class Window(QWidget):
         self.nav.setCurrentRow(0)
         self.apply_theme()
         QApplication.styleHints().colorSchemeChanged.connect(self.apply_theme)
+        escape = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
+        escape.setAutoRepeat(False)
+        escape.activated.connect(self._cancel_and_close)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.timer.start(700)
@@ -212,54 +217,6 @@ class Window(QWidget):
         self.nav.setCurrentRow(1)
         self.settings_category.setCurrentText("Speech")
 
-    def _make_navigation(self, icon_path: str) -> QWidget:
-        sidebar = QWidget()
-        sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(220)
-        navigation = QVBoxLayout(sidebar)
-        navigation.setContentsMargins(20, 28, 20, 20)
-        navigation.setSpacing(12)
-        mark = QLabel()
-        mark.setPixmap(
-            QPixmap(icon_path).scaled(
-                64,
-                64,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-        )
-        navigation.addWidget(mark)
-        brand = QLabel("MOUTHKEYS")
-        brand.setObjectName("brand")
-        navigation.addWidget(brand)
-        tagline = QLabel("WICKED FAST VOICE TO TEXT")
-        tagline.setObjectName("placard")
-        navigation.addWidget(tagline)
-        navigation.addSpacing(28)
-        self.nav = QListWidget()
-        self.nav.setObjectName("navigation")
-        self.nav.addItems(
-            [
-                "History",
-                "App Settings",
-                "Custom Dictionary",
-                "File Transcription",
-                "Stats",
-                "Backup",
-                "Help & Diagnostics",
-                "AI Prompts",
-                "Command / Edit",
-                "Getting Started",
-                "Learning & Vocabulary",
-                "Microphone",
-            ]
-        )
-        navigation.addWidget(self.nav)
-        footer = QLabel("LOCAL DICTATION  /  LINUX")
-        footer.setObjectName("placard")
-        navigation.addWidget(footer)
-        return sidebar
-
     def inspect_models(self) -> None:
         try:
             models_ui.ModelBrowser(self).exec()
@@ -322,12 +279,25 @@ class Window(QWidget):
         def done(response: Response) -> None:
             if "error" in response:
                 self.status.setText(str(response["error"]))
+            if self._escape_closing and action in ("start", "toggle"):
+                result = response.get("result")
+                if isinstance(result, dict) and result.get("phase") == "recording":
+                    recording_id = result.get("id")
+                    if isinstance(recording_id, str):
+                        # Escape can reach the daemon before an in-flight start request.
+                        self.send("cancel", {"id": recording_id}, self._escape_result)
             if callback:
                 callback(response)
 
         self._start_task(Request(action, data, self), done)
 
     def poll(self) -> None:
+        if self._escape_closing:
+            # A close can delete this window and its workers; wait for their finished signals.
+            if not self.jobs:
+                self._escape_closing = False
+                self.close()
+            return
         if self.polling:
             return
         self.polling = True
@@ -426,6 +396,15 @@ class Window(QWidget):
         return bool(self.jobs) or any(
             page.running for page in (self.model_downloads, self.file_page, self.backup_page)
         )
+
+    def _cancel_and_close(self) -> None:
+        if not self._escape_closing:
+            self._escape_closing = True
+            self.send("cancel", callback=self._escape_result)
+
+    def _escape_result(self, response: Response) -> None:
+        if "error" in response:
+            self._escape_closing = False
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt override
         if self.busy:

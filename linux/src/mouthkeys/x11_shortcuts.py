@@ -170,10 +170,10 @@ class X11Grabs:
                 self.lib.XGrabKey(self.display, code, mask | locks, self.root, 0, 1, 1)
         self.actions[(bool(mouse), code, mask)] = action
 
-    def events(self) -> Iterator[ShortcutEvent | None]:
+    def events(self, timeout: float = 0.25) -> Iterator[ShortcutEvent | None]:
         fd = self.lib.XConnectionNumber(self.display)
         while True:
-            if not self.lib.XPending(self.display) and not select.select([fd], [], [], 0.25)[0]:
+            if not self.lib.XPending(self.display) and not select.select([fd], [], [], timeout)[0]:
                 yield None
                 continue
             raw = (ctypes.c_long * 24)()

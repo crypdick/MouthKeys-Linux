@@ -107,8 +107,16 @@ tray. **Quit MouthKeys** in the tray stops both; if either process exits after t
 the other stops too. Headless sessions and desktops without a tray can still run dictation.
 `mouthkeys warmup` loads the selected model. Press Esc in the MouthKeys window to cancel the
 current dictation and close the window. Closing normally does not cancel dictation. Both leave
-the tray and shortcut service running. When another app has focus, use the desktop cancel shortcut:
-the passive recording panel does not receive Esc.
+the tray and shortcut service running.
+
+With **X11 delivery** on an X11 desktop, plain **Enter** (including keypad Enter) stops recording
+or requests paste during transcription. MouthKeys checks the destination focused at Enter, pastes
+once, and keeps the transcript on the clipboard. It never sends Return for this action, even with
+Spoken Send enabled. If focus cannot be verified, it only copies. **Esc** cancels before delivery
+and dismisses the panel and open controller. These keys are reserved only during dictation.
+Disable them under App Settings → Text delivery or with `mouthkeys config dictation_keys off`.
+On Wayland, in clipboard mode, or if another binding owns the keys, use the desktop shortcuts.
+
 `launch_at_startup=on` creates a user autostart entry; `show_window_at_login` also opens Settings.
 `mouthkeys install-desktop --sync-autostart` applies the saved setting without editing config.
 Changing the session type or service environment requires a manual restart.
@@ -820,6 +828,9 @@ configuration before marking a setup verified:
   taskbar/app-switcher hint off/on independently of tray visibility.
   Trigger shortcuts on displays of different sizes and after disconnecting one; check the whole
   panel stays visible, including with a large offset or after dragging to an edge.
+- X11 dictation keys: in an editor and Ghostty, try Enter while recording and during transcription.
+  Check one paste, clipboard retained, no submit. Change focus before delivery and check copy only.
+  Try Esc during both phases and check dismissal, no late paste, and normal keys afterward.
 - Integrated shortcuts: explicit X11 keyboard/mouse grabs or portal consent/denial; multiple chords,
   conflict errors, hold/toggle/automatic, autorepeat, overlapping primary shortcuts, profile binding,
   and terminating/reconfiguring the listener while a gesture remains held.

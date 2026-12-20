@@ -8,6 +8,7 @@ from typing import Any
 
 from .config import Config
 from .profiles import PromptProfile
+from .recording_destination import PasteDestination
 from .routing import PromptRoute
 
 MAX_SELECTION_LENGTH = 100000
@@ -30,6 +31,7 @@ class DictationJob:
     quiet_discard: bool = False
     duration: float = 0
     phase: str = "recording"
+    enter_paste: PasteDestination | None = None
     send_pending: bool = False
     send_dispatched: bool = False
     context: str | None = None

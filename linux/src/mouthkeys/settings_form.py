@@ -74,6 +74,7 @@ GROUPED_KEYS = {
     "Microphone & media": ("audio_source", "pause_media", "sounds_enabled", "mic_battery"),
     "Text delivery": (
         "delivery",
+        "dictation_keys",
         "destination_guard",
         "insertion_mode",
         "restore_clipboard",
@@ -121,6 +122,7 @@ PREFIX_GROUPS = (
 )
 
 LABELS = {
+    "dictation_keys": "X11 dictation: Enter to paste, Esc to cancel",
     "max_seconds": "Maximum recording length",
     "recording_panel": "Recording panel",
     "ai_key_env": "AI API key environment variable",

@@ -286,3 +286,12 @@ def test_queued_overlay_cancel_reaches_controller(monkeypatch):
     assert calls == ["cancel"]
     panel.close()
     app.processEvents()
+
+
+def test_escape_hides_panel_before_inference_finishes(panel_placement, monkeypatch):
+    panel, _shown, _screens = panel_placement
+    hidden = []
+    monkeypatch.setattr(panel, "hide", lambda: hidden.append(True))
+    panel.set_status({"phase": "transcribing", "id": "a", "dismissed_id": "a"})
+    assert hidden == [True]
+    assert not panel.active

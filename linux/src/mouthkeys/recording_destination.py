@@ -3,9 +3,11 @@
 import threading
 import time
 from dataclasses import dataclass, field
+from typing import cast
 
 from . import accessibility
 from .config import Config
+from .delivery import Target
 
 FOCUS_TIMEOUT = 4
 
@@ -65,6 +67,23 @@ def _focused_target(delivery: object, config: Config, *, window_fallback: bool =
     # Unknown focus disables automatic delivery without blocking capture.
     except Exception:  # allow: exception-handling  # noqa: BLE001
         return None
+
+
+class PasteDestination:
+    """Capture focus at Enter without blocking IPC or the cancellation key."""
+
+    def __init__(self, delivery: object, config: Config) -> None:
+        self.gate = FocusGate.automatic()
+        self.target: Target = None
+        threading.Thread(target=self._capture, args=(delivery, config), daemon=True).start()
+
+    def _capture(self, delivery: object, config: Config) -> None:
+        self.target = cast("Target", _focused_target(delivery, config))
+        self.gate.resolved()
+
+    def resolve(self) -> Target:
+        self.gate.wait()
+        return self.target if self.gate.valid else None
 
 
 def snapshot_for_start(delivery: object, config: Config, mode: str) -> object:

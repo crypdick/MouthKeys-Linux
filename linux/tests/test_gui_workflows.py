@@ -284,3 +284,15 @@ def test_escape_keeps_settings_open_when_the_service_cannot_cancel(window, monke
     close.assert_not_called()
     window.poll()
     assert window.send.call_args.args == ("status",)
+
+
+def test_daemon_escape_closes_open_window(window, monkeypatch):
+    close = Mock()
+    monkeypatch.setattr(window, "close", close)
+    status = {"version": "1", "phase": "recording", "message": "Listening", "id": "a"}
+    window.poll()
+    _reply(window, {"result": status})
+    window.poll()
+    _reply(window, {"result": dict(status, phase="idle", dismissed_id="a")})
+    window.poll()
+    close.assert_called_once_with()

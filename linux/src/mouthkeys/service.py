@@ -71,8 +71,12 @@ class Controller:
         self.recording_delivery = RecordingDelivery(
             self.delivery, self.lock, self.learning, lambda: self.state.interrupted
         )
+
+        def drain(job: DictationJob) -> None:
+            self.capture.drain_keys(job, self._cancel_command)
+
         self.finalizer = RecordingFinalizer(
-            self.state, self.recording_assistant, self.recording_delivery, self.model_lock
+            self.state, self.recording_assistant, self.recording_delivery, self.model_lock, drain
         )
         self.capture = RecordingCapture(
             self.state,
@@ -137,6 +141,7 @@ class Controller:
         with self.lock:
             return {
                 "version": __version__,
+                "dismissed_id": self.capture.dismissed_id,
                 "pending_jobs": sum(not job.done.is_set() for job in self.state.jobs),
                 "can_record": self.state.phase
                 in ("idle", "recording", "transcribing", "queued", "delivering"),
@@ -436,4 +441,4 @@ class Controller:
         )
 
     def tick(self) -> None:
-        self.capture.tick(self.transcriber)
+        self.capture.tick(self.transcriber, self._cancel_command)

@@ -30,6 +30,7 @@ class PanelNotice(TypedDict):
 
 
 class PanelStatus(TypedDict, total=False):
+    dismissed_id: str | None
     id: str | None
     phase: str
     mode: str

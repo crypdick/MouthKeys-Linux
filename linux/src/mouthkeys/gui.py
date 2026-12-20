@@ -65,6 +65,7 @@ class Window(QWidget):
         self.jobs: set[QThread] = set()
         self.polling = False
         self._escape_closing = False
+        self._last_dismissal: str | None = None
         self.loaded_model: dict[str, object] | None = None
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -313,6 +314,10 @@ class Window(QWidget):
             self.service_version.setText("Unavailable")
             return
 
+        dismissed = result.get("dismissed_id") or ""
+        if self._last_dismissal is not None and dismissed and dismissed != self._last_dismissal:
+            self._escape_closing = True
+        self._last_dismissal = dismissed
         model = result.get("loaded_model")
         self.loaded_model = model if isinstance(model, dict) else None
         phase, message, service_version = result["phase"], result["message"], result["version"]

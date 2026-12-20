@@ -50,6 +50,7 @@ class Config:
     paste_backend: str = "auto"
     paste_shortcut: str = "ctrl+shift+v"
     max_seconds: int = 300
+    dictation_keys: str = "on"
     recording_panel: str = "on"
     engine: str = "whisper"
     remove_filler_words: str = "off"
@@ -319,6 +320,7 @@ for _name in (
     "mic_battery",
     "clipboard_exclude_history",
     "save_file_history",
+    "dictation_keys",
     "recording_panel",
     "remove_filler_words",
     "lowercase_first",

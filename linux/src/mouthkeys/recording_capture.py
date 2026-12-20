@@ -8,6 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
+from . import desktop_input
 from .audio import (
     SHORT_RECORDING_SECONDS,
     CaptureSession,
@@ -20,10 +21,11 @@ from .delivery import Target
 from .desktop import MediaSession, choose_source, play_sound
 from .microphone import MicrophoneSelection, SwitchOutcome, selection
 from .recording_delivery import TranscriptDelivery
-from .recording_destination import FocusGate, StopDestination, snapshot_for_stop
+from .recording_destination import FocusGate, PasteDestination, StopDestination, snapshot_for_stop
 from .recording_job import QUICK_TOGGLE_SECONDS, DictationJob
 from .recording_preview import PreviewWork, RecordingPreview
 from .recording_state import RecordingState
+from .x11_shortcuts import X11Grabs
 
 CaptureFactory = Callable[[Config, Path], Recording]
 StatusReader = Callable[[], dict[str, object]]
@@ -39,6 +41,9 @@ class RecordingCapture:
         preview: RecordingPreview,
         finalize: FinalizeCapture,
     ) -> None:
+        self.keys: X11Grabs | None = None
+        self.keys_id: str | None = None
+        self.dismissed_id: str | None = None
         self.state = state
         self.lock = state.lock
         self.delivery = delivery
@@ -338,8 +343,9 @@ class RecordingCapture:
     def _publish_preview(self, text: str) -> None:
         self.state.preview_text = text
 
-    def tick(self, transcriber: object) -> None:
+    def tick(self, transcriber: object, cancel: StatusReader) -> None:
         with self.lock:
+            self._dictation_keys(cancel)
             if self.state.phase != "recording":
                 return
             job = cast("DictationJob", self.state.job)  # Recording always has a job.
@@ -376,3 +382,51 @@ class RecordingCapture:
                 if spoken:
                     raise
                 return
+
+    def _dictation_keys(self, cancel: StatusReader) -> None:
+        job = self.state.job
+        enabled = (
+            job is not None
+            and not job.cancelled
+            and job.mode == "dictation"
+            and self.state.phase in ("recording", "switching", "stopping", "queued", "transcribing")
+            and job.config.dictation_keys == "on"
+            and job.config.delivery == "x11"
+            and desktop_input.session() == "x11"
+        )
+        if self.keys and (not enabled or self.keys_id != self.state.item_id):
+            self.keys.close()
+            self.keys = None
+        if not job or not enabled:
+            return
+        if self.keys_id != job.item_id:
+            self.keys_id = job.item_id
+            try:
+                self.keys = X11Grabs(
+                    [("paste", 0, "Return"), ("paste", 0, "KP_Enter"), ("cancel", 0, "Escape")]
+                )
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.state.report_error(f"Dictation keys unavailable: {exc}")
+        self.drain_keys(job, cancel)
+
+    def drain_keys(self, job: DictationJob, cancel: StatusReader) -> None:
+        """Called under the state lock, including immediately before claiming delivery."""
+        if (
+            self.keys
+            and self.keys_id == job.item_id
+            and self.state.job is job
+            and not job.cancelled
+        ):
+            events = self.keys.events(timeout=0)
+            while event := next(events, None):
+                action, pressed, _, _ = event
+                if not pressed:
+                    continue
+                if action == "cancel":
+                    self.dismissed_id = job.item_id
+                    cancel()
+                    break
+                if not job.enter_paste:
+                    job.enter_paste = PasteDestination(self.delivery, job.config)
+                    if self.state.phase in ("recording", "switching"):
+                        self.stop(None)

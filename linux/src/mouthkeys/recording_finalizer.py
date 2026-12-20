@@ -1,7 +1,8 @@
 """Run a stopped recording through inference, durable commit, and guarded delivery."""
 
 from _thread import LockType
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from typing import Any
 
 from .config import Config
@@ -33,7 +34,9 @@ class RecordingFinalizer:
         assistant: RecordingAssistant,
         delivery: RecordingDelivery,
         model_lock: LockType,
+        drain_keys: Callable[[DictationJob], None],
     ) -> None:
+        self.drain_keys = drain_keys
         self.state = state
         self.assistant = assistant
         self.delivery = delivery
@@ -197,7 +200,11 @@ class RecordingFinalizer:
     ) -> None:
         config = progress.config
         formatted = format_dictation(
-            job, config, progress.text, recognition.alignment, has_target=target is not None
+            job,
+            config,
+            progress.text,
+            recognition.alignment,
+            has_target=target is not None and job.enter_paste is None,
         )
         progress.text = formatted.text
         cleanup = cleanup_transcript(
@@ -208,10 +215,34 @@ class RecordingFinalizer:
         )
         progress.text = cleanup.text
         warning = cleanup.warning or progress.routed_warning
-        if not self._commit_dictation(job, config, cleanup, warning):
-            return
+        # Enter can arrive during cleanup. Wait for its snapshot outside the lock so
+        # Escape can still cancel, then drain any final keypress before committing.
+        resolved = False
+        while True:
+            with self.state.lock:
+                self.drain_keys(job)
+                pending = job.enter_paste
+                if not pending or resolved:
+                    if not self._commit_dictation(job, config, cleanup, warning):
+                        return
+                    break
+            target = pending.resolve()
+            resolved = True
+        if pending:
+            config = replace(
+                config,
+                insertion_mode="clipboard",
+                restore_clipboard="off",
+                copy_to_clipboard="on",
+                return_to_start="off",
+            )
+            auto_paste_expected = True
         request = DeliveryRequest(
-            cleanup.text, config, target, auto_paste_expected, formatted.should_send
+            cleanup.text,
+            config,
+            target,
+            auto_paste_expected,
+            formatted.should_send and not job.enter_paste,
         )
         outcome = self.delivery.deliver(job, request)
         with self.state.lock:
@@ -227,25 +258,24 @@ class RecordingFinalizer:
     def _commit_dictation(
         self, job: DictationJob, config: Config, cleanup: CleanupResult, warning: str
     ) -> bool:
-        with self.state.lock:
-            if not self.state.may_finalize(job):
-                return False
-            if self.state.job is job:
-                if cleanup.warning:
-                    self.state.report_error(warning, kind="ai")
-                self.state.preview_text = cleanup.text
-            if cleanup.text:
-                self.state.last_text = cleanup.text
-            self.state.update_job(
-                job,
-                "transcribed",
-                cleanup.text,
-                was_ai_processed=cleanup.applied,
-                ai_processing_error=warning,
-                ai_processing_model=config.ai_model if cleanup.applied else "",
-            )
-            self.state.mark_job(job, "delivering", "Delivering transcript")
-            return True
+        if not self.state.may_finalize(job):
+            return False
+        if self.state.job is job:
+            if cleanup.warning:
+                self.state.report_error(warning, kind="ai")
+            self.state.preview_text = cleanup.text
+        if cleanup.text:
+            self.state.last_text = cleanup.text
+        self.state.update_job(
+            job,
+            "transcribed",
+            cleanup.text,
+            was_ai_processed=cleanup.applied,
+            ai_processing_error=warning,
+            ai_processing_model=config.ai_model if cleanup.applied else "",
+        )
+        self.state.mark_job(job, "delivering", "Delivering transcript")
+        return True
 
     def _publish_cleanup(self, job: DictationJob, text: str) -> None:
         with self.state.lock:

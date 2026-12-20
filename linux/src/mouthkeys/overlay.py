@@ -298,7 +298,9 @@ class Overlay(QWidget):
         proposal = data.get("assistant_proposal")
         assistant = bool(proposal) or data.get("mode") in ("command", "edit")
         self.assistant_button.setVisible(assistant)
-        if config.recording_panel == "off":
+        if config.recording_panel == "off" or (
+            data.get("id") and data.get("dismissed_id") == data["id"]
+        ):
             self.data = data
             self.hide()
             self.active = False

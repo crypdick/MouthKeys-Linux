@@ -276,7 +276,8 @@ def test_capitalization_and_leading_space_require_actual_context():
 )
 def test_spoken_punctuation_upstream_rendering_contract(text, expected):
     # Adapted from upstream DictationE2ETests, not inferred from Linux implementation.
-    assert format_text(text, Config(spoken_formatting="on")) == expected
+    config = Config(spoken_formatting="on", remove_pause_ellipses="off")
+    assert format_text(text, config) == expected
 
 
 def test_full_upstream_symbol_alias_inventory_and_custom_rows_are_independent():

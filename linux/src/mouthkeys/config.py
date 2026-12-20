@@ -57,6 +57,7 @@ class Config:
     filler_words: str = "um,uh,er,ah,eh,umm,uhh,err,ahh,ehh,hmm,hm,mm,mmm,erm,urm,ugh"
     lowercase_first: str = "off"
     remove_trailing_period: str = "off"
+    remove_pause_ellipses: str = "on"
     literal_formatting: str = "off"
     question_mark_shortcut: str = "off"
     spoken_formatting: str = "off"
@@ -325,6 +326,7 @@ for _name in (
     "remove_filler_words",
     "lowercase_first",
     "remove_trailing_period",
+    "remove_pause_ellipses",
     "literal_formatting",
     "question_mark_shortcut",
     "spoken_formatting",

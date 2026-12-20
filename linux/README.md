@@ -441,6 +441,9 @@ Leading spacing and smart capitalization still require actual preceding field te
 slash/mention autocomplete can trim the trailing space for supported tokens. Optional AI cleanup can
 also trim spacing.
 `remove_trailing_period` removes one final period, including from an ellipsis; it is an explicit toggle.
+`remove_pause_ellipses` (on by default) drops the `...` that speech models write for pauses, before
+spoken punctuation runs, so a dictated `literal three dots` still renders. Turn it off with
+`mouthkeys config remove_pause_ellipses off` or in **App Settings → Text formatting**.
 
 Editable fillers have reset controls and one-time inline **Keep** / **Keep removing** offers in
 Settings and Setup tryout. Detection uses only local region/timezone; a Minnesota-like tryout changes

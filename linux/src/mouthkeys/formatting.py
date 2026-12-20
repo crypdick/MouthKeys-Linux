@@ -104,6 +104,8 @@ def format_text(
     app: FormattingApp | None = None,
 ) -> str:
     app_context: FormattingApp = app if app is not None else {}
+    if enabled(config, "remove_pause_ellipses"):
+        text = _without_ellipses(text)
     if enabled(config, "vocabulary_boosting"):
         text = VocabularyStore.apply_aliases(text)
     data = Dictionary.load() if dictionary is None else Dictionary.validate(dictionary)
@@ -123,13 +125,16 @@ def format_text(
     if context is not None and enabled(config, "smart_capitalization"):
         text = _first_letter_case(text, upper=_starts_sentence(context))
     if enabled(config, "space_between_dictations") and text:
-        if context and not context[-1].isspace() and not text[0].isspace():
-            text = " " + text
-        if not text[-1].isspace():
-            text += " "
+        text = _spaced(text, context)
     if enabled(config, "literal_formatting"):
         text = literal_autocomplete_spacing(text, **app_context)
     return text
+
+
+def _spaced(text: str, context: str | None) -> str:
+    if context and not context[-1].isspace() and not text[0].isspace():
+        text = " " + text
+    return text if text[-1].isspace() else text + " "
 
 
 def _first_letter_case(text: str, *, upper: bool) -> str:
@@ -138,6 +143,19 @@ def _first_letter_case(text: str, *, upper: bool) -> str:
             changed = character.upper() if upper else character.lower()
             return text[:index] + changed + text[index + 1 :]
     return text
+
+
+_ELLIPSIS = re.compile(r"[^\S\n]*(?:\.{3,}|…)[^\S\n]*")
+
+
+def _without_ellipses(text: str) -> str:
+    """Drop the ellipses ASR writes for pauses; runs before spoken punctuation adds its own."""
+
+    def joint(match: re.Match[str]) -> str:
+        before, after = text[: match.start()][-1:], text[match.end() :][:1]
+        return "" if not before or before == "\n" or not after or after in ",.;:!?\n" else " "
+
+    return _ELLIPSIS.sub(joint, text)
 
 
 def _without_fillers(text: str, filler_words: str) -> str:

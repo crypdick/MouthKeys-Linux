@@ -498,6 +498,8 @@ mouthkeys dictionary-export portable.json --format upstream
 ## Optional AI cleanup, prompts, Command and Edit
 
 `ai_enabled=on` sends transcript **text**, not audio, to the selected local/remote endpoint.
+In **App Settings → AI cleanup** the switch is labelled **AI cleanup**; the provider, endpoint, and
+model it requires sit directly below it.
 Remote endpoints require HTTPS; only loopback permits HTTP. Redirects are rejected. API keys live in
 the environment variable named by `ai_key_env` (default `MOUTHKEYS_AI_API_KEY`) or desktop Secret Service,
 never URL/profile/backup fields. `ai_credential_source=environment` preserves existing behavior.

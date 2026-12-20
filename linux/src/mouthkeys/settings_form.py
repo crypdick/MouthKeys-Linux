@@ -1,6 +1,6 @@
 """Build and update the Settings form without owning the window or persistence."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import cast
@@ -144,7 +144,12 @@ LABELS = {
     "hide_from_taskbar": "Hide main window from taskbar / app switcher",
     "show_ai_alerts": "AI processing failure notifications",
     "sounds_enabled": "Recording sounds",
+    "ai_enabled": "AI cleanup",
+    "ai_prompt": "AI cleanup prompt",
+    "ai_profile": "AI prompt profile",
 }
+# Shown directly under the AI cleanup switch: cleanup cannot run without them.
+AI_REQUIRED = ("ai_provider", "ai_endpoint", "ai_model")
 EDITOR_TOOLTIPS = {
     "model": (
         "Approximate transcription accuracy, strongest first (English dictation).\n"
@@ -185,7 +190,8 @@ HELP_TEXT = {
         "an unchanged X11 destination."
     ),
     "ai_enabled": (
-        "When on, recorded transcript is sent to the configured local or remote AI endpoint."
+        "When on, recorded transcript is sent to the configured local or remote AI endpoint. "
+        "Requires the provider, endpoint, and model below."
     ),
     "ai_key_env": (
         "Set this variable in the recording service environment; API keys "
@@ -278,6 +284,18 @@ def _group(key: str) -> str:
     return "Text formatting"
 
 
+def _label(key: str) -> str:
+    label = key.replace("_", " ").capitalize()
+    return "AI" + label[2:] if label.startswith("Ai ") else label
+
+
+def _field_order(keys: Iterable[str]) -> list[str]:
+    order = [key for key in keys if key not in AI_REQUIRED]
+    start = order.index("ai_enabled") + 1
+    order[start:start] = AI_REQUIRED
+    return order
+
+
 def _editor(key: str, value: str | int, options: Sequence[SettingOption] | None) -> SettingsField:
     if key in RANGES:
         spin = QSpinBox()
@@ -317,11 +335,12 @@ class SettingsForm:
         self.delivery_hint = QLabel()
         self.delivery_hint.setWordWrap(True)
         choices = _choices(profiles)
-        for key, value in asdict(config).items():
-            field = _editor(key, value, choices.get(key))
+        values = asdict(config)
+        for key in _field_order(values):
+            field = _editor(key, values[key], choices.get(key))
             self.fields[key] = field
             category = _group(key)
-            label = LABELS.get(key, key.replace("_", " ").capitalize())
+            label = LABELS.get(key, _label(key))
             self.add_grouped_row(field, category, label=label)
             if key == "delivery":
                 self.add_grouped_row(self.delivery_hint, category, label="")

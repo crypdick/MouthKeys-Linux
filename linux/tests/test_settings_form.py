@@ -249,3 +249,30 @@ def test_theme_changes_only_after_saving_preferences(monkeypatch):
         assert not window.isVisible()
     finally:
         window.close()
+
+
+def test_ai_cleanup_switch_is_named_and_followed_by_its_required_inputs(monkeypatch):
+    monkeypatch.setattr(gui.Window, "poll", lambda _: None)
+    window = gui.Window()
+    window.timer.stop()
+    form = window.fields["ai_enabled"].parentWidget().layout()
+    try:
+        labels = {
+            key: form.labelForField(window.fields[key]).text()
+            for key in ("ai_enabled", "ai_provider", "ai_endpoint", "ai_model", "ai_timeout")
+        }
+        assert labels == {
+            "ai_enabled": "AI cleanup",
+            "ai_provider": "AI provider",
+            "ai_endpoint": "AI cleanup endpoint (full URL)",
+            "ai_model": "AI model",
+            "ai_timeout": "AI timeout",
+        }
+        rows = [
+            form.getWidgetPosition(window.fields[key])[0]
+            for key in ("ai_enabled", "ai_provider", "ai_endpoint", "ai_model")
+        ]
+        # One hint row sits between the switch and its required inputs.
+        assert rows == [rows[0], rows[0] + 2, rows[0] + 3, rows[0] + 4]
+    finally:
+        window.close()

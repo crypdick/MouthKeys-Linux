@@ -145,7 +145,9 @@ def _first_letter_case(text: str, *, upper: bool) -> str:
     return text
 
 
-_ELLIPSIS = re.compile(r"[^\S\n]*(?:\.{3,}|…)[^\S\n]*")
+_GAP = r"[^\S\r\n]*"
+_ELLIPSIS = re.compile(rf"({_GAP})((?:\.{{3,}}|…)(?:{_GAP}(?:\.{{3,}}|…))*)({_GAP})")
+_OPENING, _CLOSING, _STRAIGHT_QUOTES = "([{“‘\n", ")]}”’\n\r,.;:!?", "\"'"
 
 
 def _without_ellipses(text: str) -> str:
@@ -153,7 +155,12 @@ def _without_ellipses(text: str) -> str:
 
     def joint(match: re.Match[str]) -> str:
         before, after = text[: match.start()][-1:], text[match.end() :][:1]
-        return "" if not before or before == "\n" or not after or after in ",.;:!?\n" else " "
+        # A straight quote opens or closes according to which side the ellipsis hugged.
+        opens = before in _OPENING or (before in _STRAIGHT_QUOTES and not match[1])
+        closes = after in _CLOSING or (after in _STRAIGHT_QUOTES and not match[3])
+        # Four dots are a sentence period followed by an ellipsis.
+        period = "." if match[2].startswith("....") and after not in tuple(",.;:!?") else ""
+        return period + ("" if not before or not after or opens or closes else " ")
 
     return _ELLIPSIS.sub(joint, text)
 

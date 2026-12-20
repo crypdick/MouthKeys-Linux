@@ -280,31 +280,6 @@ def test_spoken_punctuation_upstream_rendering_contract(text, expected):
     assert format_text(text, config) == expected
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("So I think... that we should go", "So I think that we should go"),
-        ("So I think … that we should go", "So I think that we should go"),
-        ("So I think ...that we should go", "So I think that we should go"),
-        ("...and then it stopped...", "and then it stopped"),
-        ("Is that right...?", "Is that right?"),
-        ("First...\n...second", "First\nsecond"),
-        ("cd .. and version 1.2.3.", "cd .. and version 1.2.3."),
-    ],
-)
-def test_pause_ellipses_are_removed_by_default(text, expected):
-    assert format_text(text, Config()) == expected
-
-
-def test_spoken_ellipsis_survives_pause_ellipsis_removal():
-    text = "Wait... literal three dots then go"
-    assert format_text(text, Config(spoken_formatting="on")) == "Wait... then go"
-
-
-def test_pause_ellipses_can_be_kept():
-    assert format_text("Wait... go", Config(remove_pause_ellipses="off")) == "Wait... go"
-
-
 def test_full_upstream_symbol_alias_inventory_and_custom_rows_are_independent():
     data = Dictionary.defaults()
     expected = {

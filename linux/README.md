@@ -140,8 +140,11 @@ and energy belong to the current recording, not the previous queued job. Cancel 
 suppresses late clipboard/key actions; once delivery starts, cancellation cannot withdraw inserted
 text. The separate half-second Spoken Send window remains cancellable.
 
-Capture uses FFmpeg/PulseAudio. The timer starts after the first audio buffer, and Bluetooth
-PipeWire inputs additionally wait for their physical capture node (`pw-dump` when available).
+Capture uses FFmpeg/PulseAudio. Direct inputs start the timer after the first audio buffer.
+For PipeWire Bluetooth loopbacks, wait for **Listening**: the physical input must be running
+(`pw-dump`) and fresh samples must arrive. All-zero startup buffers can mask headset wake-up,
+so MouthKeys waits for nonzero audio or 1.5 seconds of fresh silence (capped at half the
+remaining recording time). It retains all samples.
 Readiness must complete within five seconds; listening does not wait for speech. Metering uses
 actual 20 ms energy buffers, independent of inference. Default recording limit is five minutes;
 a duration-limit stop copies without selecting a new automatic-paste destination.

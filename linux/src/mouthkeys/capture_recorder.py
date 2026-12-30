@@ -10,17 +10,22 @@ from collections.abc import Callable
 from contextlib import ExitStack, suppress
 from pathlib import Path
 
-from .capture_readiness import bluetooth_capture_ready
+from .capture_readiness import capture_route
 from .config import Config
 from .processes import python_command
 
+BUFFER_BYTES = 640  # 20 ms at 16 kHz mono s16le.
+# A muted or noise-gated headset can legitimately deliver continuous digital silence.
+PCM_BYTES_PER_SECOND = 32_000
+LOOPBACK_SILENCE_BYTES = 48_000  # 1.5 seconds
 
-def _has_samples(path: Path) -> bool:
+
+def _startup_pcm(path: Path) -> bytes:
     try:
         with wave.open(str(path), "rb") as wav:
-            return len(wav.readframes(320)) >= 640
+            return wav.readframes(80_000)  # At most the five-second startup window.
     except (OSError, EOFError, wave.Error):
-        return False  # Capture may still be opening the source or forming a WAV header.
+        return b""  # Capture may still be opening the source or forming a WAV header.
 
 
 class Recorder:
@@ -75,23 +80,39 @@ class Recorder:
                 start_new_session=True,
             )
             try:
-                self._wait_until_ready(path, config.audio_source, timeout, cancelled)
+                self._wait_until_ready(path, config, timeout, cancelled)
             except BaseException:
                 self._wait_for_exit(3, 1)
                 raise
             self._files = startup.pop_all()
 
     def _wait_until_ready(
-        self, path: Path, source: str, timeout: float, cancelled: Callable[[], bool] | None
+        self, path: Path, config: Config, timeout: float, cancelled: Callable[[], bool] | None
     ) -> None:
         deadline = time.monotonic() + timeout
+        loopback_start = None
         while True:
             if cancelled is not None and cancelled():
                 raise RuntimeError("Microphone start cancelled")
             if self.finished():
                 raise RuntimeError(self.error() or "Microphone capture failed")
-            if _has_samples(path) and bluetooth_capture_ready(source):
-                return  # Silence is valid only after the physical input is ready.
+            pcm = _startup_pcm(path)
+            if len(pcm) >= BUFFER_BYTES:
+                route = capture_route(config.audio_source)
+                if route == "direct":
+                    return
+                if route == "waiting":
+                    loopback_start = None
+                elif loopback_start is None:
+                    # Disregard virtual-source backlog for readiness, never for recording.
+                    loopback_start = len(_startup_pcm(path))
+                else:
+                    fresh = pcm[loopback_start:]
+                    # Leave half the remaining FFmpeg budget for very short recordings.
+                    remaining = config.max_seconds * PCM_BYTES_PER_SECOND - loopback_start
+                    silence_limit = min(LOOPBACK_SILENCE_BYTES, remaining // 2)
+                    if len(fresh) >= BUFFER_BYTES and (any(fresh) or len(fresh) >= silence_limit):
+                        return
             if time.monotonic() >= deadline:
                 raise RuntimeError(
                     f"Microphone did not produce audio or become ready within {timeout:g} seconds"

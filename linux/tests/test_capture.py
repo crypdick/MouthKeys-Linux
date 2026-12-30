@@ -17,7 +17,7 @@ from mouthkeys.config import Config
 
 @pytest.fixture(autouse=True)
 def fake_bluetooth_readiness(monkeypatch):
-    monkeypatch.setattr("mouthkeys.capture_recorder.bluetooth_capture_ready", lambda _: True)
+    monkeypatch.setattr("mouthkeys.capture_recorder.capture_route", lambda _: "direct")
 
 
 def test_supervisor_passes_through_completed_child_status_without_signalling(monkeypatch):

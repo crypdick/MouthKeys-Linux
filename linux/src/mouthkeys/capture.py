@@ -12,6 +12,12 @@ import sys
 from collections.abc import Sequence
 
 
+def supervisor_command(*args: str) -> list[str]:
+    # Run this stdlib-only script directly. Importing the whole package on every
+    # hotkey delays opening the microphone. Keep the caller's directory off sys.path.
+    return [sys.executable, "-P", __file__, *args]
+
+
 def supervise(args: Sequence[str]) -> int:
     process = subprocess.Popen(args, stdin=subprocess.DEVNULL)  # noqa: S603
     try:

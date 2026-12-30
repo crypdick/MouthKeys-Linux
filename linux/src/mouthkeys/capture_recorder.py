@@ -10,9 +10,9 @@ from collections.abc import Callable
 from contextlib import ExitStack, suppress
 from pathlib import Path
 
+from .capture import supervisor_command
 from .capture_readiness import capture_route
 from .config import Config
-from .processes import python_command
 
 BUFFER_BYTES = 640  # 20 ms at 16 kHz mono s16le.
 # A muted or noise-gated headset can legitimately deliver continuous digital silence.
@@ -41,8 +41,7 @@ class Recorder:
         with ExitStack() as startup:
             self.errors = startup.enter_context(tempfile.TemporaryFile())
             self.process = subprocess.Popen(  # noqa: S603
-                [
-                    *python_command("mouthkeys.capture"),
+                supervisor_command(
                     "ffmpeg",
                     "-hide_banner",
                     "-loglevel",
@@ -72,7 +71,7 @@ class Recorder:
                     "-flush_packets",
                     "1",
                     str(path),
-                ],
+                ),
                 # EOF is a lifeline: even SIGKILL of the daemon closes this pipe.
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,

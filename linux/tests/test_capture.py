@@ -66,8 +66,8 @@ def test_supervisor_waits_for_eof_then_escalates_unresponsive_child(monkeypatch)
     ]
 
 
-@pytest.mark.parametrize("crash", [False, True])
-def test_capture_lifeline_stops_child_on_stop_or_daemon_death(tmp_path, crash):
+@pytest.mark.parametrize(("crash", "module"), [(False, False), (True, False), (False, True)])
+def test_capture_lifeline_stops_child_on_stop_or_daemon_death(tmp_path, crash, module):
     ready, stopped = tmp_path / "ready", tmp_path / "stopped"
     capture_script = tmp_path / "fake_capture.py"
     capture_script.write_text(
@@ -79,10 +79,16 @@ def test_capture_lifeline_stops_child_on_stop_or_daemon_death(tmp_path, crash):
     )
     # Stand-in daemon owns only the lifeline; no capture device is opened.
     parent_script = tmp_path / "fake_daemon.py"
+    # Older running daemons launch the supervisor as a module after a package update.
+    supervisor = (
+        [sys.executable, "-P", "-m", "mouthkeys.capture"]
+        if module
+        else capture.supervisor_command()
+    )
+    command = [*supervisor, sys.executable, str(capture_script)]
     parent_script.write_text(
         "import subprocess, sys\n"
-        f"p = subprocess.Popen([sys.executable, '-m', 'mouthkeys.capture', "
-        f"sys.executable, {str(capture_script)!r}], stdin=subprocess.PIPE)\n"
+        f"p = subprocess.Popen({command!r}, stdin=subprocess.PIPE)\n"
         "sys.stdin.buffer.read(1)\n"
         "p.stdin.close()\np.wait(timeout=4)\n"
     )
@@ -112,7 +118,7 @@ def test_capture_lifeline_stops_child_on_stop_or_daemon_death(tmp_path, crash):
 def test_recorder_uses_supervised_ffmpeg_and_finishes_wav(monkeypatch, tmp_path):
     class FakeProcess:
         def __init__(self, args, **kwargs):
-            assert args[1:5] == ["-P", "-m", "mouthkeys.capture", "ffmpeg"]
+            assert args[:4] == [sys.executable, "-P", capture.__file__, "ffmpeg"]
             assert args[args.index("-f") + 1] == "pulse"
             before_input = args[: args.index("-i")]
             assert before_input[before_input.index("-sample_rate") + 1] == "16000"
